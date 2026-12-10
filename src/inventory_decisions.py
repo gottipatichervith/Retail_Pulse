@@ -15,6 +15,59 @@ SAFETY_STOCK_DAYS = 1
 FUTURE_COVERAGE_DAYS = 7
 
 
+def calculate_inventory_recommendation(
+    daily_demand,
+    current_stock,
+    reorder_level,
+    lead_time,
+):
+    daily_demand = max(0, float(daily_demand))
+    current_stock = int(current_stock)
+    reorder_level = int(reorder_level)
+    lead_time = int(lead_time)
+
+    lead_time_demand = math.ceil(daily_demand * lead_time)
+    safety_stock = math.ceil(daily_demand * SAFETY_STOCK_DAYS)
+    reorder_point = lead_time_demand + safety_stock
+    target_stock = math.ceil(
+        daily_demand
+        * (lead_time + FUTURE_COVERAGE_DAYS + SAFETY_STOCK_DAYS)
+    )
+    reorder_quantity = max(0, target_stock - current_stock)
+
+    if current_stock == 0:
+        stockout_risk = "CRITICAL"
+    elif current_stock <= reorder_point:
+        stockout_risk = "HIGH"
+    elif current_stock <= target_stock:
+        stockout_risk = "MEDIUM"
+    else:
+        stockout_risk = "LOW"
+
+    if daily_demand == 0:
+        overstock_risk = "NOT ASSESSABLE"
+    elif current_stock > target_stock + math.ceil(
+        daily_demand * FUTURE_COVERAGE_DAYS
+    ):
+        overstock_risk = "POTENTIAL"
+    else:
+        overstock_risk = "NO"
+
+    return {
+        "daily_forecast": round(daily_demand, 4),
+        "lead_time_demand": lead_time_demand,
+        "safety_stock": safety_stock,
+        "reorder_point": reorder_point,
+        "target_stock": target_stock,
+        "recommended_order_quantity": reorder_quantity,
+        "stockout_risk": stockout_risk,
+        "overstock_risk": overstock_risk,
+        "recommendation": "REORDER" if reorder_quantity > 0 else "NO REORDER",
+        "existing_reorder_level": reorder_level,
+        "existing_rule": "REORDER" if current_stock <= reorder_level else "NO REORDER",
+    }
+
+
 def generate_inventory_recommendations():
 
     if not DB_FILE.exists():
@@ -76,69 +129,21 @@ def generate_inventory_recommendations():
     results = []
 
     for _, row in df.iterrows():
-
-        daily_demand = max(0, float(row["predicted_quantity"]))
         current_stock = int(row["current_stock"])
-        existing_reorder_level = int(row["reorder_level"])
         lead_time = int(row["lead_time_days"])
-
-        lead_time_demand = math.ceil(daily_demand * lead_time)
-        safety_stock = math.ceil(daily_demand * SAFETY_STOCK_DAYS)
-
-        reorder_point = lead_time_demand + safety_stock
-
-        target_stock = math.ceil(
-            daily_demand
-            * (lead_time + FUTURE_COVERAGE_DAYS + SAFETY_STOCK_DAYS)
-        )
-
-        reorder_quantity = max(0, target_stock - current_stock)
-
-        if current_stock == 0:
-            stockout_risk = "CRITICAL"
-        elif current_stock <= reorder_point:
-            stockout_risk = "HIGH"
-        elif current_stock <= target_stock:
-            stockout_risk = "MEDIUM"
-        else:
-            stockout_risk = "LOW"
-
-        # Do not label stock as overstock when forecast demand is zero.
-        if daily_demand == 0:
-            overstock_risk = "NOT ASSESSABLE"
-        elif current_stock > target_stock + math.ceil(
-            daily_demand * FUTURE_COVERAGE_DAYS
-        ):
-            overstock_risk = "POTENTIAL"
-        else:
-            overstock_risk = "NO"
-
-        recommendation = (
-            "REORDER" if reorder_quantity > 0 else "NO REORDER"
-        )
-
-        existing_rule = (
-            "REORDER"
-            if current_stock <= existing_reorder_level
-            else "NO REORDER"
+        recommendation = calculate_inventory_recommendation(
+            daily_demand=row["predicted_quantity"],
+            current_stock=current_stock,
+            reorder_level=row["reorder_level"],
+            lead_time=lead_time,
         )
 
         results.append({
             "product_id": row["product_id"],
             "store_id": row["store_id"],
             "current_stock": current_stock,
-            "daily_forecast": round(daily_demand, 4),
             "lead_time_days": lead_time,
-            "lead_time_demand": lead_time_demand,
-            "safety_stock": safety_stock,
-            "reorder_point": reorder_point,
-            "target_stock": target_stock,
-            "recommended_order_quantity": reorder_quantity,
-            "stockout_risk": stockout_risk,
-            "overstock_risk": overstock_risk,
-            "recommendation": recommendation,
-            "existing_reorder_level": existing_reorder_level,
-            "existing_rule": existing_rule
+            **recommendation,
         })
 
     result_df = pd.DataFrame(results)

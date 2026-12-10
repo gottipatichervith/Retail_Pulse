@@ -1,4 +1,5 @@
 from src.config import DATABASE_FILE, BATCH_SIZE
+from src.pipeline_audit import connect_audit_database
 from pathlib import Path
 import sqlite3
 from datetime import datetime
@@ -491,6 +492,7 @@ def process_file_in_batches(
     }
 
     connection = None
+    audit_connection = None
     last_completed_batch = 0
     audit_created = False
 
@@ -509,16 +511,17 @@ def process_file_in_batches(
 
         print("=" * 55)
 
-        connection = connect_database()
+        audit_connection = connect_audit_database()
 
         create_file_audit(
-            connection,
+            audit_connection,
             run_id,
             filename,
             result["start_time"]
         )
 
         audit_created = True
+        connection = connect_database()
 
         last_completed_batch = get_checkpoint(
             connection, filename
@@ -642,7 +645,7 @@ def process_file_in_batches(
                 )
 
                 save_batch_audit(
-                    connection=connection,
+                    connection=audit_connection,
                     run_id=run_id,
                     filename=filename,
                     batch_number=batch_number,
@@ -686,7 +689,7 @@ def process_file_in_batches(
                     connection.rollback()
 
                 save_batch_audit(
-                    connection=connection,
+                    connection=audit_connection,
                     run_id=run_id,
                     filename=filename,
                     batch_number=batch_number,
@@ -764,14 +767,14 @@ def process_file_in_batches(
             timespec="seconds"
         )
 
-        if connection is not None:
+        if audit_connection is not None:
 
             if audit_created:
 
                 try:
 
                     finish_file_audit(
-                        connection,
+                        audit_connection,
                         run_id,
                         result
                     )
@@ -785,6 +788,9 @@ def process_file_in_batches(
 
                     print("Could not update file audit.")
 
+            audit_connection.close()
+
+        if connection is not None:
             connection.close()
 
     # Display final summary.

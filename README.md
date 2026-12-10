@@ -652,4 +652,46 @@ Built a demand forecasting system to predict product demand and generate invento
 - `reports/graphs/`
 
 ### Conclusion
-Implemented a basic demand forecasting and inventory recommendation system. The results demonstrate how forecasting can support inventory planning. More historical data is needed to improve forecast reliability.      
+Implemented a basic demand forecasting and inventory recommendation system. The results demonstrate how forecasting can support inventory planning. More historical data is needed to improve forecast reliability.
+
+## Web Analytics Dashboard
+
+RetailPulse includes a Next.js analytics dashboard for executive sales and inventory monitoring.
+
+### Dashboard Pages
+
+- **Executive Dashboard:** Net sales, order, customer and AOV KPIs, date filtering, sales trend, top products and store performance.
+- **Sales Analytics:** Monthly trends, month-over-month growth, product rankings, product/store filters and store comparisons.
+- **Inventory Intelligence:** Stock totals, low-stock and out-of-stock KPIs, filterable stock levels and reorder recommendations.
+
+### Start the API
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+API documentation is available at `http://127.0.0.1:8000/docs`.
+
+### Start the Next.js UI
+
+```powershell
+cd ui
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`.
+
+The optional `NEXT_PUBLIC_RETAILPULSE_API_URL` environment variable can override the API URL; the default is `http://localhost:8000`.
+
+### Phase 2 Pages
+
+- **Customer Insights:** Customer totals, repeat/one-time status, existing spend-and-recency segment rules, top spenders, order frequency, AOV, cohort retention, historical customer value and activity signals. Customer value is observed sales, not a future CLV prediction.
+- **Demand Forecasting:** Historical seven-day holdout results, product/store forecasts, filtered MAE/RMSE/MAPE, and forecast-based inventory recommendations. The project does not currently have validated future 30-day predictions, so that panel explicitly reports them as unavailable.
+- **Data Quality & Pipeline Monitoring:** Source/database reconciliation, duplicate and invalid-value checks, rejected records, pipeline run history and audit details.
+
+Phase 2 adds `/api/customer-insights`, `/api/forecasting`, `/api/data-quality`, and `/api/pipeline-runs/{run_id}`. Existing filter endpoints are reused. Pipeline run and batch audit data is stored separately in `database/retailpulse_audit.db`; the audit database and its tables are created when pipeline execution starts. Existing CSV run logs remain visible as legacy history.
+
+The current sales history covers a limited period and has no repeat purchases. Customer activity-decline signals therefore show as unsupported until repeat-purchase history is available. The UI shows data limitations instead of fabricating customer or forecast values.
